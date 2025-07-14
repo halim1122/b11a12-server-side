@@ -23,10 +23,25 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
     // await client.connect();
+    const tuoristdb = client.db('TUORISTDB');
+    const usersCollection = tuoristdb.collection('users');
 
 
 
-    await client.db("admin").command({ ping: 1 });
+    app.post('/users', async (req, res) => {
+      const data = req.body;
+      const filter = { email: data.email };
+      const updateDoc = {
+        $set: data,
+      };
+      const result = await usersCollection.updateOne(filter, updateDoc, { upsert: true });
+
+      res.send(result);
+    });
+
+
+
+    // await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // Ensures that the client will close when you finish/error
