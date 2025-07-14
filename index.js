@@ -25,21 +25,40 @@ async function run() {
     // await client.connect();
     const tuoristdb = client.db('TUORISTDB');
     const usersCollection = tuoristdb.collection('users');
+    const storiesCollection = tuoristdb.collection('stories');
 
-
-
-    app.post('/users', async (req, res) => {
-      const data = req.body;
-      const filter = { email: data.email };
-      const updateDoc = {
-        $set: data,
-      };
-      const result = await usersCollection.updateOne(filter, updateDoc, { upsert: true });
-
-      res.send(result);
+    app.get('/users', async (req, res) => {
+      try {
+        const users = await usersCollection.find().toArray();
+        res.status(200).json(users);
+      } catch (error) {
+        console.error('Failed to fetch users:', error);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
     });
 
+    app.post('/users', async (req, res) => {
+      const email = req.body.email;
 
+      const userExists = await usersCollection.findOne({ email });
+
+      if (userExists) {
+        return res.status(200).send({ message: 'user already exists', inserted: false })
+      }
+      const user = req.body;
+
+      const result = await usersCollection.insertOne(user);
+      res.send(result);
+
+    })
+
+    /////////////////
+
+    app.post("/stories", async (req, res) => {
+      const story = req.body;
+      const result = await storiesCollection.insertOne(story);
+      res.send(result);
+    });
 
     // await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
