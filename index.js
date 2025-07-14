@@ -1,7 +1,7 @@
 const express = require('express')
 const cors = require('cors')
 const dotenv = require('dotenv')
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 dotenv.config();
 const app = express()
 const port = process.env.PORT || 5000;
@@ -57,6 +57,17 @@ async function run() {
     app.post("/stories", async (req, res) => {
       const story = req.body;
       const result = await storiesCollection.insertOne(story);
+      res.send(result);
+    });
+
+    app.get("/stories", async (req, res) => {
+      const stories = await storiesCollection.find().toArray();
+      res.send(stories);
+    });
+
+    app.delete("/stories/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await storiesCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
     });
 
