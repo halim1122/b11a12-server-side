@@ -50,6 +50,12 @@ async function run() {
       res.send(result);
     });
 
+    app.get('/users/:email', async (req, res) => {
+      const { email } = req.params.email;
+
+      const result = await usersCollection.findOne(email);
+      res.send(result);
+    })
 
     app.post('/users', async (req, res) => {
       const email = req.body.email;
@@ -118,6 +124,36 @@ async function run() {
       const result = await guideCollection.find().toArray();
       res.send(result)
     })
+
+    app.delete('/applications/:id', async (req, res) => {
+      const id = req.params.id;
+      const result = await guideCollection.deleteOne({ _id: new ObjectId(id) });
+      res.send(result);
+    });
+
+    app.patch('/users/role/:email', async (req, res) => {
+      const email = req.params.email;
+
+      if (!email) {
+        return res.status(400).send({ error: 'Missing email or role' });
+      }
+
+      try {
+        const result = await usersCollection.updateOne(
+          { email: email },
+          { $set: { role: 'tour-guide' } }
+        );
+        if (result.modifiedCount > 0) {
+          return res.send({ message: `${email} is now an admin`, modifiedCount: result.modifiedCount });
+        } else {
+          return res.status(404).send({ error: 'User not found or already admin' });
+        }
+      } catch (error) {
+        console.error(error);
+        res.status(500).send({ error: 'Server error' });
+      }
+    });
+
 
     // await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
