@@ -27,17 +27,29 @@ async function run() {
     const usersCollection = tuoristdb.collection('users');
     const storiesCollection = tuoristdb.collection('stories');
     const packagesCollection = tuoristdb.collection('packages');
+    const guideCollection = tuoristdb.collection('applications');
 
 
+    // GET /users?search=halim&role=guide
     app.get('/users', async (req, res) => {
-      try {
-        const users = await usersCollection.find().toArray();
-        res.status(200).json(users);
-      } catch (error) {
-        console.error('Failed to fetch users:', error);
-        res.status(500).json({ message: 'Internal Server Error' });
+      const search = req.query.search || "";
+      const role = req.query.role;
+
+      const query = {
+        $or: [
+          { displayName: { $regex: search, $options: "i" } },
+          { email: { $regex: search, $options: "i" } }
+        ]
+      };
+
+      if (role && role !== "all") {
+        query.role = role;
       }
+
+      const result = await usersCollection.find(query).toArray();
+      res.send(result);
     });
+
 
     app.post('/users', async (req, res) => {
       const email = req.body.email;
@@ -92,6 +104,19 @@ async function run() {
       const id = req.params.id;
       const result = await packagesCollection.findOne({ _id: new ObjectId(id) });
       res.send(result);
+    })
+
+    /////////////
+
+    app.post('/applications', async (req, res) => {
+      const data = req.body;
+      const result = await guideCollection.insertOne(data);
+      res.send(result);
+    })
+
+    app.get('/applications', async (req, res) => {
+      const result = await guideCollection.find().toArray();
+      res.send(result)
     })
 
     // await client.db("admin").command({ ping: 1 });
