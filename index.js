@@ -26,6 +26,8 @@ async function run() {
     const tuoristdb = client.db('TUORISTDB');
     const usersCollection = tuoristdb.collection('users');
     const storiesCollection = tuoristdb.collection('stories');
+    const packagesCollection = tuoristdb.collection('packages');
+
 
     app.get('/users', async (req, res) => {
       try {
@@ -54,15 +56,17 @@ async function run() {
 
     /////////////////
 
-    app.post("/stories", async (req, res) => {
-      const story = req.body;
-      const result = await storiesCollection.insertOne(story);
-      res.send(result);
-    });
 
     app.get("/stories", async (req, res) => {
       const stories = await storiesCollection.find().toArray();
       res.send(stories);
+    });
+
+
+    app.post("/stories", async (req, res) => {
+      const story = req.body;
+      const result = await storiesCollection.insertOne(story);
+      res.send(result);
     });
 
     app.delete("/stories/:id", async (req, res) => {
@@ -70,6 +74,25 @@ async function run() {
       const result = await storiesCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
     });
+
+    //////////////
+
+    app.get('/packages', async (req, res) => {
+      const result = await packagesCollection.find().toArray();
+      res.send(result);
+    })
+
+    app.post('/packages', async (req, res) => {
+      const data = req.body;
+      const result = await packagesCollection.insertOne(data);
+      res.send(result);
+    });
+
+    app.get('/packages/:id', async (req, res) => {
+      const id = req.params.id;
+      const result = await packagesCollection.findOne({ _id: new ObjectId(id) });
+      res.send(result);
+    })
 
     // await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
