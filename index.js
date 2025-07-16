@@ -51,9 +51,9 @@ async function run() {
     });
 
     app.get('/users/:email', async (req, res) => {
-      const { email } = req.params.email;
+      const email = req.params.email;
 
-      const result = await usersCollection.findOne(email);
+      const result = await usersCollection.findOne({ email });
       res.send(result);
     })
 
@@ -71,6 +71,18 @@ async function run() {
       res.send(result);
 
     })
+
+    app.patch("/users/:email", async (req, res) => {
+      const email = req.params.email;
+      const updatedData = req.body;
+
+      const result = await usersCollection.updateOne(
+        { email },
+        { $set: updatedData }
+      );
+
+      res.send(result);
+    });
 
     /////////////////
 
