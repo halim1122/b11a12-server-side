@@ -210,7 +210,29 @@ async function run() {
       res.send(result);
     });
 
+    app.get("/bookings", async (req, res) => {
+      const email = req.query.email;
 
+      if (!email) {
+        return res.status(400).send({ message: "Email is required" });
+      }
+
+      const query = { touristEmail: email };
+      const bookings = await bookingsCollection.find(query).toArray();
+
+      res.send(bookings);
+    });
+    
+
+    app.delete('/bookings/:id', async (req, res) => {
+  const id = req.params.id;
+  try {
+    const result = await bookingsCollection.deleteOne({ _id: new ObjectId(id) });
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: 'Failed to delete booking', error });
+  }
+});
 
     // await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
