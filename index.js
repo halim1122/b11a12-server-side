@@ -149,6 +149,17 @@ async function run() {
       res.send(result);
     })
 
+    // GET 3 random packages
+    app.get("/random-packages", async (req, res) => {
+      try {
+        const packages = await packagesCollection.aggregate([{ $sample: { size: 3 } }]).toArray();
+        res.send(packages);
+      } catch (err) {
+        res.status(500).send({ error: "Failed to fetch random packages" });
+      }
+    });
+
+
     /////////////
 
     app.post('/applications', async (req, res) => {
@@ -224,6 +235,49 @@ async function run() {
       res.send(bookings);
     });
 
+    app.get('/assigned-tours/:guideName', async (req, res) => {
+      const guideName = req.params.guideName;
+
+      try {
+        const tours = await bookingsCollection
+          .find({ guideName })
+          .toArray();
+
+        res.send(tours);
+      } catch (err) {
+        res.status(500).send({ message: 'Failed to fetch assigned tours', error: err.message });
+      }
+    });
+
+
+    app.patch('/bookings/status/:id', async (req, res) => {
+      const id = req.params.id;
+      const { status } = req.body;
+
+      try {
+        const result = await bookingsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { status } }
+        );
+
+        res.send(result);
+      } catch (err) {
+        res.status(500).send({ message: 'Failed to update status', error: err.message });
+      }
+    });
+
+    app.delete('/bookings/:id', async (req, res) => {
+      const id = req.params.id;
+
+      try {
+        const result = await bookingsCollection.deleteOne({ _id: new ObjectId(id) });
+        res.send(result);
+      } catch (err) {
+        res.status(500).send({ message: 'Failed to delete booking', error: err.message });
+      }
+    });
+
+
 
     app.delete('/bookings/:id', async (req, res) => {
       const id = req.params.id;
@@ -245,7 +299,7 @@ async function run() {
       }
     });
 
-     app.post('/create-payment-intent', async (req, res) => {
+    app.post('/create-payment-intent', async (req, res) => {
       const amountInCents = req.body.amountInCents;
       try {
         const paymentIntent = await stripe.paymentIntents.create({
@@ -261,14 +315,14 @@ async function run() {
     });
 
 
-      app.post('/payments', async (req, res) => {
+    app.post('/payments', async (req, res) => {
       try {
         const { bookingId, email, amount, paymentMethod, transactionId } = req.body;
 
         // 1. Update booking status
         const UpdateResult = await bookingsCollection.updateOne(
           { _id: new ObjectId(bookingId) },
-          { $set: { status: 'paid' } });
+          { $set: { status: 'in review' } });
 
         if (UpdateResult.modifiedCount === 0) {
           return res.status(404).send({ message: 'booking not fount or already paid' });
@@ -298,6 +352,21 @@ async function run() {
       }
     });
 
+    app.get('/payments', async (req, res) => {
+
+      try {
+        const userEmail = req.query.email;
+
+        const query = userEmail ? { email: userEmail } : {};
+        const options = { sort: { paid_at: -1 } };
+
+        const payments = await paymentsCollection.find(query, options).toArray();
+        res.send(payments)
+
+      } catch (err) {
+        res.status(500).json({ error: 'Failed to load all payments' });
+      }
+    });
 
     // await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
