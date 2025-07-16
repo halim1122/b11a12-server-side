@@ -28,6 +28,7 @@ async function run() {
     const storiesCollection = tuoristdb.collection('stories');
     const packagesCollection = tuoristdb.collection('packages');
     const guideCollection = tuoristdb.collection('applications');
+    const bookingsCollection = tuoristdb.collection('bookings');
 
 
     // GET /users?search=halim&role=guide
@@ -122,14 +123,12 @@ async function run() {
       res.send(result);
     });
 
-   app.get("/stories/:email", async (req, res) => {
-  const email = req.params.email;
-  const query = { "author.email": email };
-  const stories = await storiesCollection.find(query).toArray();
-  res.send(stories);
-});
-
-
+    app.get("/stories/:email", async (req, res) => {
+      const email = req.params.email;
+      const query = { "author.email": email };
+      const stories = await storiesCollection.find(query).toArray();
+      res.send(stories);
+    });
     //////////////
 
     app.get('/packages', async (req, res) => {
@@ -190,6 +189,27 @@ async function run() {
         res.status(500).send({ error: 'Server error' });
       }
     });
+
+
+    app.post("/bookings", async (req, res) => {
+      const booking = req.body;
+
+      if (
+        !booking.packageName ||
+        !booking.touristName ||
+        !booking.touristEmail ||
+        !booking.tourDate ||
+        !booking.guideName
+      ) {
+        return res.status(400).send({ message: "Missing required fields" });
+      }
+
+      booking.createdAt = new Date();
+
+      const result = await bookingsCollection.insertOne(booking);
+      res.send(result);
+    });
+
 
 
     // await client.db("admin").command({ ping: 1 });
