@@ -10,7 +10,7 @@ app.use(cors());
 app.use(express.json());
 
 const uri = `${process.env.DB_URI}`
-
+const stripe = require('stripe')(process.env.PYMENT_SECRET_KEY);
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
   serverApi: {
@@ -29,6 +29,7 @@ async function run() {
     const packagesCollection = tuoristdb.collection('packages');
     const guideCollection = tuoristdb.collection('applications');
     const bookingsCollection = tuoristdb.collection('bookings');
+    const paymentsCollection = tuoristdb.collection('payments');
 
 
     // GET /users?search=halim&role=guide
@@ -222,17 +223,81 @@ async function run() {
 
       res.send(bookings);
     });
-    
+
 
     app.delete('/bookings/:id', async (req, res) => {
-  const id = req.params.id;
-  try {
-    const result = await bookingsCollection.deleteOne({ _id: new ObjectId(id) });
-    res.send(result);
-  } catch (error) {
-    res.status(500).send({ message: 'Failed to delete booking', error });
-  }
-});
+      const id = req.params.id;
+      try {
+        const result = await bookingsCollection.deleteOne({ _id: new ObjectId(id) });
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: 'Failed to delete booking', error });
+      }
+    });
+
+    app.get('/bookings/:id', async (req, res) => {
+      const id = req.params.id;
+      try {
+        const result = await bookingsCollection.findOne({ _id: new ObjectId(id) });
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: 'Failed to delete booking', error });
+      }
+    });
+
+     app.post('/create-payment-intent', async (req, res) => {
+      const amountInCents = req.body.amountInCents;
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: amountInCents,
+          currency: 'usd',
+          payment_method_types: ['card'],
+        });
+
+        res.json({ clientSecret: paymentIntent.client_secret });
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
+
+
+      app.post('/payments', async (req, res) => {
+      try {
+        const { bookingId, email, amount, paymentMethod, transactionId } = req.body;
+
+        // 1. Update booking status
+        const UpdateResult = await bookingsCollection.updateOne(
+          { _id: new ObjectId(bookingId) },
+          { $set: { status: 'paid' } });
+
+        if (UpdateResult.modifiedCount === 0) {
+          return res.status(404).send({ message: 'booking not fount or already paid' });
+        }
+
+        // 2. Save payment history
+        const paymentDoc = {
+          email,
+          bookingId,
+          amount,
+          transactionId,
+          paymentMethod,
+          paid_at_string: new Date().toISOString(),
+          paid_at: new Date(),
+        };
+
+        const paymentResult = await paymentsCollection.insertOne(paymentDoc)
+
+        res.status(200).json({
+          message: 'Payment processed successfully',
+          insertedId: paymentResult.insertedId,
+        });
+
+
+      } catch (error) {
+        res.status(500).json({ error: 'Failed to process payment' });
+      }
+    });
+
 
     // await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
