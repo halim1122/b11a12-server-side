@@ -121,6 +121,15 @@ async function run() {
       const result = await storiesCollection.aggregate([{ $sample: { size: 4 } }]).toArray();
       res.send(result);
     });
+
+   app.get("/stories/:email", async (req, res) => {
+  const email = req.params.email;
+  const query = { "author.email": email };
+  const stories = await storiesCollection.find(query).toArray();
+  res.send(stories);
+});
+
+
     //////////////
 
     app.get('/packages', async (req, res) => {
