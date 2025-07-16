@@ -105,6 +105,22 @@ async function run() {
       res.send(result);
     });
 
+    app.patch('/stories/:id', async (req, res) => {
+      const { id } = req.params;
+      const updatedData = req.body;
+
+      const result = await storiesCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: updatedData }
+      );
+      res.send(result);
+    });
+    // stories route - random 4
+
+    app.get("/stories/random", async (req, res) => {
+      const result = await storiesCollection.aggregate([{ $sample: { size: 4 } }]).toArray();
+      res.send(result);
+    });
     //////////////
 
     app.get('/packages', async (req, res) => {
