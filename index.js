@@ -3,11 +3,47 @@ const cors = require('cors')
 const dotenv = require('dotenv')
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 dotenv.config();
+var admin = require("firebase-admin");
 const app = express()
 const port = process.env.PORT || 5000;
+var serviceAccount = require("./a11-tourist-auth-firebase-adminsdk-fbsvc-08639b657f.json");
 
 app.use(cors());
 app.use(express.json());
+
+// custom middeware 
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount)
+});
+
+const verifyIdToken = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).send({ message: 'unauthorized access' });
+  }
+
+  const token = authHeader.split(' ')[1];
+  if (!token) {
+    return res.status(401).send({ message: 'unauthorized access' });
+  }
+  // console.log('token in the middelware', token)
+
+
+  // verify the token
+  try {
+    const decoded = await admin.auth().verifyIdToken(token);
+    req.decoded = decoded;
+    next();
+
+  } catch (error) {
+    // console.log(error)
+    return res.status(403).send({ message: 'forbidden access' });
+  }
+
+
+}
 
 const uri = `${process.env.DB_URI}`
 const stripe = require('stripe')(process.env.PYMENT_SECRET_KEY);
@@ -33,7 +69,8 @@ async function run() {
 
 
     // GET /users?search=halim&role=guide
-    app.get('/users', async (req, res) => {
+    app.get('/users', verifyIdToken, async (req, res) => {
+
       const search = req.query.search || "";
       const role = req.query.role;
 
@@ -52,14 +89,14 @@ async function run() {
       res.send(result);
     });
 
-    app.get('/users/:email', async (req, res) => {
+    app.get('/users/:email', verifyIdToken, async (req, res) => {
       const email = req.params.email;
 
       const result = await usersCollection.findOne({ email });
       res.send(result);
     })
 
-    app.post('/users', async (req, res) => {
+    app.post('/users', verifyIdToken, async (req, res) => {
       const email = req.body.email;
 
       const userExists = await usersCollection.findOne({ email });
@@ -74,7 +111,7 @@ async function run() {
 
     })
 
-    app.patch("/users/:email", async (req, res) => {
+    app.patch("/users/:email", verifyIdToken, async (req, res) => {
       const email = req.params.email;
       const updatedData = req.body;
 
@@ -89,25 +126,25 @@ async function run() {
     /////////////////
 
 
-    app.get("/stories", async (req, res) => {
+    app.get("/stories", verifyIdToken, async (req, res) => {
       const stories = await storiesCollection.find().toArray();
       res.send(stories);
     });
 
 
-    app.post("/stories", async (req, res) => {
+    app.post("/stories", verifyIdToken, async (req, res) => {
       const story = req.body;
       const result = await storiesCollection.insertOne(story);
       res.send(result);
     });
 
-    app.delete("/stories/:id", async (req, res) => {
+    app.delete("/stories/:id", verifyIdToken, async (req, res) => {
       const id = req.params.id;
       const result = await storiesCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
     });
 
-    app.patch('/stories/:id', async (req, res) => {
+    app.patch('/stories/:id', verifyIdToken, async (req, res) => {
       const { id } = req.params;
       const updatedData = req.body;
 
@@ -119,12 +156,12 @@ async function run() {
     });
     // stories route - random 4
 
-    app.get("/stories/random", async (req, res) => {
+    app.get("/stories/random", verifyIdToken, async (req, res) => {
       const result = await storiesCollection.aggregate([{ $sample: { size: 4 } }]).toArray();
       res.send(result);
     });
 
-    app.get("/stories/:email", async (req, res) => {
+    app.get("/stories/:email", verifyIdToken, async (req, res) => {
       const email = req.params.email;
       const query = { "author.email": email };
       const stories = await storiesCollection.find(query).toArray();
@@ -132,25 +169,25 @@ async function run() {
     });
     //////////////
 
-    app.get('/packages', async (req, res) => {
+    app.get('/packages', verifyIdToken, async (req, res) => {
       const result = await packagesCollection.find().toArray();
       res.send(result);
     })
 
-    app.post('/packages', async (req, res) => {
+    app.post('/packages', verifyIdToken, async (req, res) => {
       const data = req.body;
       const result = await packagesCollection.insertOne(data);
       res.send(result);
     });
 
-    app.get('/packages/:id', async (req, res) => {
+    app.get('/packages/:id', verifyIdToken, async (req, res) => {
       const id = req.params.id;
       const result = await packagesCollection.findOne({ _id: new ObjectId(id) });
       res.send(result);
     })
 
     // GET 3 random packages
-    app.get("/random-packages", async (req, res) => {
+    app.get("/random-packages", verifyIdToken, async (req, res) => {
       try {
         const packages = await packagesCollection.aggregate([{ $sample: { size: 3 } }]).toArray();
         res.send(packages);
@@ -162,24 +199,24 @@ async function run() {
 
     /////////////
 
-    app.post('/applications', async (req, res) => {
+    app.post('/applications', verifyIdToken, async (req, res) => {
       const data = req.body;
       const result = await guideCollection.insertOne(data);
       res.send(result);
     })
 
-    app.get('/applications', async (req, res) => {
+    app.get('/applications', verifyIdToken, async (req, res) => {
       const result = await guideCollection.find().toArray();
       res.send(result)
     })
 
-    app.delete('/applications/:id', async (req, res) => {
+    app.delete('/applications/:id', verifyIdToken, async (req, res) => {
       const id = req.params.id;
       const result = await guideCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
     });
 
-    app.patch('/users/role/:email', async (req, res) => {
+    app.patch('/users/role/:email', verifyIdToken, async (req, res) => {
       const email = req.params.email;
 
       if (!email) {
@@ -203,7 +240,7 @@ async function run() {
     });
 
 
-    app.post("/bookings", async (req, res) => {
+    app.post("/bookings", verifyIdToken, async (req, res) => {
       const booking = req.body;
 
       if (
@@ -222,8 +259,10 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/bookings", async (req, res) => {
+    app.get("/bookings", verifyIdToken, async (req, res) => {
       const email = req.query.email;
+
+      if(req.decoded.email !== email) return res.status(403).send({ message: "forbidden access" })
 
       if (!email) {
         return res.status(400).send({ message: "Email is required" });
@@ -235,7 +274,7 @@ async function run() {
       res.send(bookings);
     });
 
-    app.get('/assigned-tours/:guideName', async (req, res) => {
+    app.get('/assigned-tours/:guideName', verifyIdToken, async (req, res) => {
       const guideName = req.params.guideName;
 
       try {
@@ -250,7 +289,7 @@ async function run() {
     });
 
 
-    app.patch('/bookings/status/:id', async (req, res) => {
+    app.patch('/bookings/status/:id', verifyIdToken, async (req, res) => {
       const id = req.params.id;
       const { status } = req.body;
 
@@ -266,7 +305,7 @@ async function run() {
       }
     });
 
-    app.delete('/bookings/:id', async (req, res) => {
+    app.delete('/bookings/:id', verifyIdToken, async (req, res) => {
       const id = req.params.id;
 
       try {
@@ -279,7 +318,7 @@ async function run() {
 
 
 
-    app.delete('/bookings/:id', async (req, res) => {
+    app.delete('/bookings/:id', verifyIdToken, async (req, res) => {
       const id = req.params.id;
       try {
         const result = await bookingsCollection.deleteOne({ _id: new ObjectId(id) });
@@ -289,7 +328,7 @@ async function run() {
       }
     });
 
-    app.get('/bookings/:id', async (req, res) => {
+    app.get('/bookings/:id', verifyIdToken, async (req, res) => {
       const id = req.params.id;
       try {
         const result = await bookingsCollection.findOne({ _id: new ObjectId(id) });
@@ -299,7 +338,7 @@ async function run() {
       }
     });
 
-    app.post('/create-payment-intent', async (req, res) => {
+    app.post('/create-payment-intent', verifyIdToken, async (req, res) => {
       const amountInCents = req.body.amountInCents;
       try {
         const paymentIntent = await stripe.paymentIntents.create({
@@ -315,7 +354,7 @@ async function run() {
     });
 
 
-    app.post('/payments', async (req, res) => {
+    app.post('/payments', verifyIdToken, async (req, res) => {
       try {
         const { bookingId, email, amount, paymentMethod, transactionId } = req.body;
 
@@ -352,7 +391,7 @@ async function run() {
       }
     });
 
-    app.get('/payments', async (req, res) => {
+    app.get('/payments', verifyIdToken, async (req, res) => {
 
       try {
         const userEmail = req.query.email;
@@ -365,6 +404,56 @@ async function run() {
 
       } catch (err) {
         res.status(500).json({ error: 'Failed to load all payments' });
+      }
+    });
+
+
+    //////////////////
+
+    app.get("/stats/total-payment", async (req, res) => {
+      const payments = await paymentsCollection.aggregate([
+        {
+          $group: {
+            _id: null,
+            total: { $sum: "$amount" },
+          },
+        },
+      ]).toArray();
+
+      res.send({ total: payments[0]?.total || 0 });
+    });
+
+    app.get("/stats/total-guides",  async (req, res) => {
+      const count = await usersCollection.countDocuments({ role: "tour-guide" });
+      res.send({ total: count });
+    });
+
+    app.get("/stats/total-packages",  async (req, res) => {
+      const count = await packagesCollection.estimatedDocumentCount();
+      res.send({ total: count });
+    });
+
+    app.get("/stats/total-clients",  async (req, res) => {
+      const count = await usersCollection.countDocuments({ role: "user" });
+      res.send({ total: count });
+    });
+
+    app.get("/stats/total-stories",  async (req, res) => {
+      const count = await storiesCollection.estimatedDocumentCount();
+      res.send({ total: count });
+    });
+
+
+    app.get('/users/admin',  async (req, res) => {
+      try {
+        const admin = await usersCollection.findOne({ role: 'admin' });
+        if (admin) {
+          res.send(admin);
+        } else {
+          res.status(404).send({ message: 'Admin not found' });
+        }
+      } catch (err) {
+        res.status(500).send({ error: err.message });
       }
     });
 
