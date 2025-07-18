@@ -125,14 +125,29 @@ async function run() {
 
     /////////////////
 
+    app.get("/stories", async (req, res) => {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 10;
+      const skip = (page - 1) * limit;
 
-    app.get("/stories", verifyIdToken, async (req, res) => {
-      const stories = await storiesCollection.find().toArray();
+      const total = await storiesCollection.countDocuments();
+      const stories = await storiesCollection.find().skip(skip).limit(limit).toArray();
+
+      res.send({ stories, total });
+    });
+    // stories route - random 4
+    app.get("/stories/random", async (req, res) => {
+      const result = await storiesCollection.aggregate([{ $sample: { size: 4 } }]).toArray();
+      res.send(result);
+    });
+    app.get("/stories/:email", verifyIdToken, async (req, res) => {
+      const email = req.params.email;
+      const query = { "author.email": email };
+      const stories = await storiesCollection.find(query).toArray();
       res.send(stories);
     });
 
-
-    app.post("/stories", verifyIdToken, async (req, res) => {
+    app.post("/stories", async (req, res) => {
       const story = req.body;
       const result = await storiesCollection.insertOne(story);
       res.send(result);
@@ -154,27 +169,76 @@ async function run() {
       );
       res.send(result);
     });
-    // stories route - random 4
 
-    app.get("/stories/random", verifyIdToken, async (req, res) => {
-      const result = await storiesCollection.aggregate([{ $sample: { size: 4 } }]).toArray();
-      res.send(result);
-    });
+    app.patch('/like/:storiesId', async (req, res) => {
+      const id = req.params.storiesId;
+      const email = req.body.email;
+      const filter = {_id: new ObjectId(id)};
 
-    app.get("/stories/:email", verifyIdToken, async (req, res) => {
-      const email = req.params.email;
-      const query = { "author.email": email };
-      const stories = await storiesCollection.find(query).toArray();
-      res.send(stories);
-    });
+      const stories = await storiesCollection.findOne(filter);
+
+      const alreadyliked = stories?.likedBy.includes(email);
+
+      const upDateDoc = alreadyliked ? {
+        $pull: {
+          likedBy: email
+        }
+      }: {
+        $addToSet: {
+          likedBy: email
+        }
+      }
+
+      const result = await storiesCollection.updateOne(filter, upDateDoc);
+
+      res.send({liked: !alreadyliked})
+    })
     //////////////
 
-    app.get('/packages', verifyIdToken, async (req, res) => {
-      const result = await packagesCollection.find().toArray();
-      res.send(result);
-    })
+    // app.get("/packages", async (req, res) => {
+    //   const page = parseInt(req.query.page) || 1;
+    //   const limit = parseInt(req.query.limit) || 10;
+    //   const skip = (page - 1) * limit;
 
-    app.post('/packages', verifyIdToken, async (req, res) => {
+    //   try {
+    //     const totalPackages = await packagesCollection.countDocuments();
+    //     const packages = await packagesCollection.find()
+    //       .skip(skip)
+    //       .limit(limit).toArray();
+
+    //     res.json({ packages, total: totalPackages });
+    //   } catch (error) {
+    //     res.status(500).json({ message: error.message });
+    //   }
+    // });
+
+   app.get("/packages", async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const total = await packagesCollection.countDocuments();
+    const packages = await packagesCollection
+      .find()
+      .sort({ createdAt: -1 }) // optional: sort newest first
+      .skip(skip)
+      .limit(limit)
+      .toArray();
+
+    res.send({
+      packages,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit)
+    });
+  } catch (err) {
+    console.error("Error fetching packages:", err);
+    res.status(500).send({ message: "Server Error", error: err.message });
+  }
+});
+
+    app.post('/packages', async (req, res) => {
       const data = req.body;
       const result = await packagesCollection.insertOne(data);
       res.send(result);
@@ -187,7 +251,7 @@ async function run() {
     })
 
     // GET 3 random packages
-    app.get("/random-packages", verifyIdToken, async (req, res) => {
+    app.get("/random-packages", async (req, res) => {
       try {
         const packages = await packagesCollection.aggregate([{ $sample: { size: 3 } }]).toArray();
         res.send(packages);
@@ -195,8 +259,6 @@ async function run() {
         res.status(500).send({ error: "Failed to fetch random packages" });
       }
     });
-
-
     /////////////
 
     app.post('/applications', verifyIdToken, async (req, res) => {
@@ -262,7 +324,7 @@ async function run() {
     app.get("/bookings", verifyIdToken, async (req, res) => {
       const email = req.query.email;
 
-      if(req.decoded.email !== email) return res.status(403).send({ message: "forbidden access" })
+      if (req.decoded.email !== email) return res.status(403).send({ message: "forbidden access" })
 
       if (!email) {
         return res.status(400).send({ message: "Email is required" });
@@ -423,28 +485,28 @@ async function run() {
       res.send({ total: payments[0]?.total || 0 });
     });
 
-    app.get("/stats/total-guides",  async (req, res) => {
+    app.get("/stats/total-guides", async (req, res) => {
       const count = await usersCollection.countDocuments({ role: "tour-guide" });
       res.send({ total: count });
     });
 
-    app.get("/stats/total-packages",  async (req, res) => {
+    app.get("/stats/total-packages", async (req, res) => {
       const count = await packagesCollection.estimatedDocumentCount();
       res.send({ total: count });
     });
 
-    app.get("/stats/total-clients",  async (req, res) => {
+    app.get("/stats/total-clients", async (req, res) => {
       const count = await usersCollection.countDocuments({ role: "user" });
       res.send({ total: count });
     });
 
-    app.get("/stats/total-stories",  async (req, res) => {
+    app.get("/stats/total-stories", async (req, res) => {
       const count = await storiesCollection.estimatedDocumentCount();
       res.send({ total: count });
     });
 
 
-    app.get('/users/admin',  async (req, res) => {
+    app.get('/users/admin', async (req, res) => {
       try {
         const admin = await usersCollection.findOne({ role: 'admin' });
         if (admin) {
