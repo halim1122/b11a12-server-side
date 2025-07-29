@@ -73,44 +73,28 @@ async function run() {
 
 
     // GET /users?search=halim&role=guide
-   app.get('/users', async (req, res) => {
-  const role = req.query.role;
+    app.get('/users',verifyIdToken, async (req, res) => {
 
-  // যদি tour-guide হয়, তাহলে verifyIdToken বাদ দিয়ে সরাসরি handle
-  if (role === 'tour-guide') {
-    return handleUsersRequest(req, res);
-  }
+      const search = req.query.search || "";
+      const role = req.query.role;
+      console.log(req.decoded)
 
-  // না হলে টোকেন যাচাই করে তারপর ডেটা ফেরত
-  verifyIdToken(req, res, () => handleUsersRequest(req, res));
-});
+      const query = {
+        $or: [
+          { displayName: { $regex: search, $options: "i" } },
+          { email: { $regex: search, $options: "i" } }
+        ]
+      };
 
-const handleUsersRequest = async (req, res) => {
-  const search = req.query.search || "";
-  const role = req.query.role;
+      if (role && role !== "all") {
+        query.role = role;
+      }
 
-  const query = {
-    $or: [
-      { displayName: { $regex: search, $options: "i" } },
-      { email: { $regex: search, $options: "i" } }
-    ]
-  };
+      const result = await usersCollection.find(query).toArray();
+      res.send(result);
+    });
 
-  if (role && role !== "all") {
-    query.role = role;
-  }
-
-  try {
-    const result = await usersCollection.find(query).toArray();
-    res.send(result);
-  } catch (error) {
-    console.error("User fetch error:", error);
-    res.status(500).send({ message: "Something went wrong", error });
-  }
-};
-
-
-    app.get('/users/:email', verifyIdToken, async (req, res) => {
+    app.get('/users/:email', async (req, res) => {
       const email = req.params.email;
       const result = await usersCollection.findOne({ email });
       res.send(result);
@@ -280,7 +264,7 @@ const handleUsersRequest = async (req, res) => {
       res.send(result);
     });
 
-    app.get('/packages/:id',async (req, res) => {
+    app.get('/packages/:id', async (req, res) => {
       const id = req.params.id;
       const result = await packagesCollection.findOne({ _id: new ObjectId(id) });
       res.send(result);
