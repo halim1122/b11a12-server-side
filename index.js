@@ -3,19 +3,22 @@ const cors = require('cors')
 const dotenv = require('dotenv')
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 dotenv.config();
-var admin = require("firebase-admin");
+const admin = require("firebase-admin");
 const app = express()
 const port = process.env.PORT || 5000;
-var serviceAccount = require("./a11-tourist-auth-firebase-adminsdk-fbsvc-08639b657f.json");
 
 app.use(cors());
 app.use(express.json());
 
-// custom middeware 
+const decodedKey = Buffer.from(process.env.FB_SERVICE_KEY, 'base64').toString('utf8');
+
+const serviceAccount = JSON.parse(decodedKey);
 
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount)
 });
+
+// custom middeware 
 
 const verifyIdToken = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -39,7 +42,7 @@ const verifyIdToken = async (req, res, next) => {
 
   } catch (error) {
     // console.log(error)
-    return res.status(403).send({ message: 'forbidden access' });
+    return res.status(401).send({ message: 'unauthorized access' });
   }
 
 
@@ -69,7 +72,7 @@ async function run() {
 
 
     // GET /users?search=halim&role=guide
-    app.get('/users', verifyIdToken, async (req, res) => {
+    app.get('/users',verifyIdToken, async (req, res) => {
 
       const search = req.query.search || "";
       const role = req.query.role;
@@ -92,24 +95,44 @@ async function run() {
     app.get('/users/:email', verifyIdToken, async (req, res) => {
       const email = req.params.email;
 
+      if(req.params.email !== req.decoded.email){
+        return res.status(403).send({message: 'anauthorize access'})
+      }
+
       const result = await usersCollection.findOne({ email });
       res.send(result);
     })
 
+
     app.post('/users', async (req, res) => {
       const email = req.body.email;
 
-      const userExists = await usersCollection.findOne({ email });
+      try {
+        const userExists = await usersCollection.findOne({ email });
 
-      if (userExists) {
-        return res.status(200).send({ message: 'user already exists', inserted: false })
+        if (userExists) {
+          // ইউজার আগে থেকে আছে, সেই ডকুমেন্ট রেসপন্স করো
+          return res.status(200).send({ message: 'user already exists', user: userExists, inserted: false });
+        }
+
+        // ইউজার নতুন, ইনসার্ট করো
+        const user = req.body;
+        const result = await usersCollection.insertOne(user);
+
+        if (result.insertedId) {
+          // নতুন ইউজার ইনসার্ট হওয়ার পর পুরো ইউজার ডেটা রিটার্ন করো (অথবা তুমি যেভাবে দরকার সেটি)
+          const newUser = await usersCollection.findOne({ _id: result.insertedId });
+          return res.status(201).send({ message: 'user created successfully', user: newUser, inserted: true });
+        } else {
+          return res.status(500).send({ message: 'Failed to create user' });
+        }
+
+      } catch (error) {
+        console.error(error);
+        res.status(500).send({ message: 'Internal server error' });
       }
-      const user = req.body;
+    });
 
-      const result = await usersCollection.insertOne(user);
-      res.send(result);
-
-    })
 
     app.patch("/users/:email", verifyIdToken, async (req, res) => {
       const email = req.params.email;
@@ -173,7 +196,7 @@ async function run() {
     app.patch('/like/:storiesId', async (req, res) => {
       const id = req.params.storiesId;
       const email = req.body.email;
-      const filter = {_id: new ObjectId(id)};
+      const filter = { _id: new ObjectId(id) };
 
       const stories = await storiesCollection.findOne(filter);
 
@@ -183,7 +206,7 @@ async function run() {
         $pull: {
           likedBy: email
         }
-      }: {
+      } : {
         $addToSet: {
           likedBy: email
         }
@@ -191,7 +214,7 @@ async function run() {
 
       const result = await storiesCollection.updateOne(filter, upDateDoc);
 
-      res.send({liked: !alreadyliked})
+      res.send({ liked: !alreadyliked })
     })
     //////////////
 
@@ -212,31 +235,31 @@ async function run() {
     //   }
     // });
 
-   app.get("/packages", async (req, res) => {
-  try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const skip = (page - 1) * limit;
+    app.get("/packages", async (req, res) => {
+      try {
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const skip = (page - 1) * limit;
 
-    const total = await packagesCollection.countDocuments();
-    const packages = await packagesCollection
-      .find()
-      .sort({ createdAt: -1 }) // optional: sort newest first
-      .skip(skip)
-      .limit(limit)
-      .toArray();
+        const total = await packagesCollection.countDocuments();
+        const packages = await packagesCollection
+          .find()
+          .sort({ createdAt: -1 }) // optional: sort newest first
+          .skip(skip)
+          .limit(limit)
+          .toArray();
 
-    res.send({
-      packages,
-      total,
-      page,
-      totalPages: Math.ceil(total / limit)
+        res.send({
+          packages,
+          total,
+          page,
+          totalPages: Math.ceil(total / limit)
+        });
+      } catch (err) {
+        console.error("Error fetching packages:", err);
+        res.status(500).send({ message: "Server Error", error: err.message });
+      }
     });
-  } catch (err) {
-    console.error("Error fetching packages:", err);
-    res.status(500).send({ message: "Server Error", error: err.message });
-  }
-});
 
     app.post('/packages', async (req, res) => {
       const data = req.body;
