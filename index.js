@@ -73,11 +73,11 @@ async function run() {
 
 
     // GET /users?search=halim&role=guide
-    app.get('/users',verifyIdToken, async (req, res) => {
+    app.get('/users', verifyIdToken, async (req, res) => {
 
       const search = req.query.search || "";
       const role = req.query.role;
-      console.log(req.decoded)
+      // console.log(req.decoded)
 
       const query = {
         $or: [
@@ -125,7 +125,7 @@ async function run() {
         }
 
       } catch (error) {
-        console.error(error);
+        // console.error(error);
         res.status(500).send({ message: 'Internal server error' });
       }
     });
@@ -213,35 +213,24 @@ async function run() {
 
       res.send({ liked: !alreadyliked })
     })
-    //////////////
-
-    // app.get("/packages", async (req, res) => {
-    //   const page = parseInt(req.query.page) || 1;
-    //   const limit = parseInt(req.query.limit) || 10;
-    //   const skip = (page - 1) * limit;
-
-    //   try {
-    //     const totalPackages = await packagesCollection.countDocuments();
-    //     const packages = await packagesCollection.find()
-    //       .skip(skip)
-    //       .limit(limit).toArray();
-
-    //     res.json({ packages, total: totalPackages });
-    //   } catch (error) {
-    //     res.status(500).json({ message: error.message });
-    //   }
-    // });
+    /////////////
 
     app.get("/packages", async (req, res) => {
       try {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.limit) || 10;
+        const sort = req.query.sort || ""; // "asc" or "desc"
         const skip = (page - 1) * limit;
+
+        let sortOption = {};
+        if (sort === "asc") sortOption.price = 1;
+        else if (sort === "desc") sortOption.price = -1;
+        else sortOption.created_at = -1; // newest first
 
         const total = await packagesCollection.countDocuments();
         const packages = await packagesCollection
           .find()
-          .sort({ createdAt: -1 }) // optional: sort newest first
+          .sort(sortOption)
           .skip(skip)
           .limit(limit)
           .toArray();
@@ -250,13 +239,30 @@ async function run() {
           packages,
           total,
           page,
-          totalPages: Math.ceil(total / limit)
+          totalPages: Math.ceil(total / limit),
         });
       } catch (err) {
-        console.error("Error fetching packages:", err);
+        // console.error("Error fetching packages:", err);
         res.status(500).send({ message: "Server Error", error: err.message });
       }
     });
+
+
+    // Express
+    app.get("/top-rated-packages", async (req, res) => {
+      try {
+        const packages = await packagesCollection
+          .find()
+          .sort({ rating: -1 }) // Top rated first
+          .limit(10)
+          .toArray();
+
+        res.send(packages);
+      } catch (err) {
+        res.status(500).send({ message: "Server Error", error: err.message });
+      }
+    });
+
 
     app.post('/packages', async (req, res) => {
       const data = req.body;
@@ -273,7 +279,7 @@ async function run() {
     // GET 3 random packages
     app.get("/random-packages", async (req, res) => {
       try {
-        const packages = await packagesCollection.aggregate([{ $sample: { size: 3 } }]).toArray();
+        const packages = await packagesCollection.aggregate([{ $sample: { size: 4 } }]).toArray();
         res.send(packages);
       } catch (err) {
         res.status(500).send({ error: "Failed to fetch random packages" });
@@ -316,7 +322,7 @@ async function run() {
           return res.status(404).send({ error: 'User not found or already admin' });
         }
       } catch (error) {
-        console.error(error);
+        // console.error(error);
         res.status(500).send({ error: 'Server error' });
       }
     });
@@ -540,7 +546,7 @@ async function run() {
     });
 
     // await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+    // console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
